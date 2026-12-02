@@ -1,0 +1,2 @@
+# AI Disclosure
+The filter optimization python scripts and YAML files here are vibe coded. They were based on a manually written and tested Monte Carlo optimization routine. That original script was cleaned up to be easier to configure and to use faster built-in SciPy optimization methods. No other parts of the OpenRefMic design or repo make use of generative AI.

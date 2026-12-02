@@ -201,9 +201,12 @@ class FilterBank:
         den = a[0] + a[1] * z + a[2] * z**2
         return num / den
 
-    def loss(self, flat: np.ndarray, target_freqs: np.ndarray, target_mags: np.ndarray) -> float:
+    def loss(self, flat: np.ndarray, target_freqs: np.ndarray, target_mags: np.ndarray, subtract_mean: bool = False) -> float:
         response = self.frequency_response(flat, target_freqs)
-        return float(np.sum(np.abs(target_mags - response)))
+        err = target_mags - response
+        if subtract_mean:
+            err = err - np.mean(err)
+        return float(np.sum(np.abs(err)))
 
 
 def optimize_adaptive_mc(
@@ -214,6 +217,7 @@ def optimize_adaptive_mc(
     initial_drift: float,
     patience: int,
     log_interval: int = 1000,
+    subtract_mean: bool = False,
 ) -> np.ndarray:
     n_params = len(bank.optimizable)
     if n_params == 0:
@@ -221,7 +225,7 @@ def optimize_adaptive_mc(
         return np.array([])
 
     current = np.array([p["initial"] for p in bank.optimizable])
-    current_loss = bank.loss(current, target_freqs, target_mags)
+    current_loss = bank.loss(current, target_freqs, target_mags, subtract_mean)
     best = current.copy()
     best_loss = current_loss
 
@@ -246,7 +250,7 @@ def optimize_adaptive_mc(
             perturbation = (random() * 2 - 1) * span
             proposed[j] = np.clip(proposed[j] + perturbation, lo, hi)
 
-        proposed_loss = bank.loss(proposed, target_freqs, target_mags)
+        proposed_loss = bank.loss(proposed, target_freqs, target_mags, subtract_mean)
         delta = proposed_loss - current_loss
         total += 1
 
@@ -289,6 +293,7 @@ def optimize_scipy(
     target_mags: np.ndarray,
     method: str = "differential_evolution",
     log_interval: int = 1000,
+    subtract_mean: bool = False,
 ) -> np.ndarray:
     n_params = len(bank.optimizable)
     if n_params == 0:
@@ -299,7 +304,7 @@ def optimize_scipy(
 
     def callback(xk, convergence=None):
         callback_data["nfev"] += 1
-        loss = bank.loss(xk, target_freqs, target_mags)
+        loss = bank.loss(xk, target_freqs, target_mags, subtract_mean)
         if loss < callback_data["best_loss"]:
             callback_data["best_loss"] = loss
             callback_data["best"] = xk.copy()
@@ -308,11 +313,12 @@ def optimize_scipy(
 
     print(f"Starting scipy optimization (method={method}, {n_params} params)")
 
+    loss_args = (target_freqs, target_mags, subtract_mean)
     if method == "differential_evolution":
         result = differential_evolution(
             bank.loss,
             bounds=bank.bounds,
-            args=(target_freqs, target_mags),
+            args=loss_args,
             callback=callback,
             polish=True,
             maxiter=2000,
@@ -325,7 +331,7 @@ def optimize_scipy(
         result = minimize(
             bank.loss,
             x0,
-            args=(target_freqs, target_mags),
+            args=loss_args,
             method=method,
             bounds=bank.bounds,
             callback=callback,
@@ -345,23 +351,30 @@ def save_results(
     values_per_filter = bank.decode_params(best_params)
 
     with open(path, "w") as f:
-        f.write("filter_index,type,parameter,initial_value,optimized_value\n")
-        for spec in bank.specs:
+        f.write("type,parameter,initial_value,optimized_value\n")
+
+        for i, spec in enumerate(bank.specs):
+            if i > 0:
+                f.write("\n")
+            f.write(f"{spec.type},,\n")
             fid = id(spec)
             vals = values_per_filter.get(fid, {})
             for name in spec.param_names:
                 init = spec.params[name]["initial"]
                 opt = vals.get(name, init)
-                f.write(f"{fid},{spec.type},{name},{init},{opt}\n")
+                f.write(f",{name},{init},{opt}\n")
             if spec.mix_gain is not None:
                 init = spec.mix_gain["initial"]
                 opt = vals.get("mix_gain", init)
-                f.write(f"{fid},{spec.type},mix_gain,{init},{opt}\n")
+                f.write(f",mix_gain,{init},{opt}\n")
 
         gg_init = bank._global_gain_default
         gg_vals = values_per_filter.get("__global__", {})
         gg_opt = gg_vals.get("global_gain", gg_init)
-        f.write(f"__global__,global_gain,global_gain,{gg_init},{gg_opt}\n")
+        if bank.specs:
+            f.write("\n")
+        f.write("global_gain,,\n")
+        f.write(f",global_gain,{gg_init},{gg_opt}\n")
 
         f.write("\nfrequency,initial_db,optimized_db\n")
         for fr, init, opt in zip(target_freqs, initial_response, opt_response):
@@ -378,9 +391,13 @@ def save_plot(
     init_mags: np.ndarray,
     opt_freqs: np.ndarray,
     opt_mags: np.ndarray,
+    input_freqs: np.ndarray | None = None,
+    input_mags: np.ndarray | None = None,
 ) -> None:
     plt.figure(figsize=(10, 6))
     plt.plot(target_freqs, target_mags, label="Target", linewidth=1.5)
+    if input_freqs is not None and input_mags is not None:
+        plt.plot(input_freqs, input_mags, label="Input", linewidth=1.2, alpha=0.7)
     plt.plot(init_freqs, init_mags, label="Initial", linewidth=1.5, alpha=0.6, linestyle="--")
     plt.plot(opt_freqs, opt_mags, label="Optimized", linewidth=1.5, alpha=0.8)
     plt.xscale("log")
@@ -389,14 +406,35 @@ def save_plot(
     plt.title("Filter Optimization Result")
     plt.legend()
     plt.grid(True, which="both", alpha=0.3)
-    plt.savefig(path, dpi=150, bbox_inches="tight")
-    plt.close()
-    print(f"Plot saved to {path}")
+    try:
+        out = Path(path)
+        if out.parent and str(out.parent) != ".":
+            out.parent.mkdir(parents=True, exist_ok=True)
+        plt.savefig(out, dpi=150, bbox_inches="tight")
+        print(f"Plot saved to {out}")
+    except OSError as e:
+        print(f"Warning: could not save plot to {path}: {e}")
+    finally:
+        plt.close()
 
 
 def load_config(path: str) -> dict:
     with open(path, "r") as f:
         return yaml.safe_load(f)
+
+
+def _parse_frequency_range(config: dict) -> tuple[float | None, float | None]:
+    opt = config.get("optimization", {})
+    raw = opt.get("frequency_range", config.get("frequency_range"))
+    if raw is None:
+        return None, None
+    if not isinstance(raw, (list, tuple)) or len(raw) != 2:
+        raise ValueError("frequency_range must be [min_hz, max_hz]")
+    lo = None if raw[0] is None else float(raw[0])
+    hi = None if raw[1] is None else float(raw[1])
+    if lo is not None and hi is not None and lo > hi:
+        lo, hi = hi, lo
+    return lo, hi
 
 
 def main():
@@ -407,64 +445,136 @@ def main():
     args = parser.parse_args()
 
     config = load_config(args.config)
-    fs = config["sample_rate"]
+    fs = float(config["sample_rate"])
     output_path = args.output or config.get("output_csv", "optimized_results.csv")
     plot_path = args.plot or config.get("output_plot")
 
     opt_config = config.get("optimization", {})
     method = opt_config.get("method", "adaptive_mc")
-    iterations = opt_config.get("iterations", 100000)
-    initial_drift = opt_config.get("initial_drift", 0.01)
-    patience = opt_config.get("early_stop_patience", 5000)
+    iterations = int(opt_config.get("iterations", 100000))
+    initial_drift = float(opt_config.get("initial_drift", 0.01))
+    patience = int(opt_config.get("early_stop_patience", 5000))
     scipy_method = opt_config.get("scipy_method", "differential_evolution")
+
+    mode = config.get("mode", "target")
+    if mode not in ("target", "flatten"):
+        print(f"Unknown mode: {mode}. Must be 'target' or 'flatten'")
+        sys.exit(1)
+
+    flatten_target = config.get("flatten_target", opt_config.get("flatten_target", "zero"))
+    if flatten_target not in ("zero", "mean"):
+        print(f"Unknown flatten_target: {flatten_target}. Must be 'zero' or 'mean'")
+        sys.exit(1)
+    subtract_mean = mode == "flatten" and flatten_target == "mean"
 
     topology = config.get("topology", "series")
     if topology not in ("series", "parallel"):
         print(f"Unknown topology: {topology}. Must be 'series' or 'parallel'")
         sys.exit(1)
 
-    target_freqs, target_mags = load_csv_response(config["target_csv"])
+    input_csv = config.get("input_csv")
+    target_csv = config.get("target_csv")
+
+    if mode == "flatten" and not input_csv:
+        print("Flatten mode requires input_csv")
+        sys.exit(1)
+    if mode == "target" and not target_csv and not input_csv:
+        print("Target mode requires target_csv and/or input_csv")
+        sys.exit(1)
+
+    if target_csv:
+        target_freqs, target_mags = load_csv_response(target_csv)
+    elif input_csv:
+        target_freqs, _ = load_csv_response(input_csv)
+        target_mags = np.zeros_like(target_freqs)
+    else:
+        raise RuntimeError("No frequency source available")
 
     nyquist_cutoff = 0.9 * fs / 2
     mask = target_freqs <= nyquist_cutoff
     target_freqs = target_freqs[mask]
     target_mags = target_mags[mask]
-    print(f"Using {len(target_freqs)} frequency points up to {nyquist_cutoff:.0f} Hz (0.9 × Nyquist)")
+
+    freq_min, freq_max = _parse_frequency_range(config)
+    if freq_min is not None:
+        mask = target_freqs >= freq_min
+        target_freqs = target_freqs[mask]
+        target_mags = target_mags[mask]
+    if freq_max is not None:
+        mask = target_freqs <= freq_max
+        target_freqs = target_freqs[mask]
+        target_mags = target_mags[mask]
+
+    if len(target_freqs) == 0:
+        print("No frequency points selected. Check frequency_range, sample_rate, and CSV data.")
+        sys.exit(1)
+
+    range_desc = f"{target_freqs[0]:.3g}-{target_freqs[-1]:.3g} Hz"
+    print(f"Using {len(target_freqs)} frequency points ({range_desc}, <= {nyquist_cutoff:.0f} Hz Nyquist cutoff)")
 
     input_mags = np.zeros_like(target_freqs)
-    if "input_csv" in config:
-        input_freqs, input_mags_raw = load_csv_response(config["input_csv"])
+    has_input = bool(input_csv)
+    if has_input:
+        input_freqs, input_mags_raw = load_csv_response(input_csv)
         input_mags = np.interp(target_freqs, input_freqs, input_mags_raw)
-        print(f"Loaded input response from {config['input_csv']}")
-        target_mags = target_mags - input_mags
+        print(f"Loaded input response from {input_csv}")
+
+    if mode == "target":
+        # In target mode, optimize filter to make input+filter match target.
+        # With no input, this reduces to matching target directly.
+        objective_target = target_mags - input_mags
+        display_target = target_mags
+    else:
+        # In flatten mode, optimize filter to flatten input response.
+        objective_target = -input_mags
+        display_target = np.zeros_like(target_freqs)
 
     global_gain_config = config.get("global_gain")
-    specs = [FilterSpec(fc, topology) for fc in config["filters"]]
+    specs = [FilterSpec(fc, topology) for fc in config.get("filters", [])]
     bank = FilterBank(specs, fs, topology, global_gain_config)
 
     if method == "adaptive_mc":
-        best = optimize_adaptive_mc(bank, target_freqs, target_mags, iterations, initial_drift, patience)
+        best = optimize_adaptive_mc(
+            bank, target_freqs, objective_target, iterations, initial_drift, patience, subtract_mean=subtract_mean
+        )
     elif method == "scipy":
-        best = optimize_scipy(bank, target_freqs, target_mags, scipy_method)
+        best = optimize_scipy(bank, target_freqs, objective_target, scipy_method, subtract_mean=subtract_mean)
     else:
         print(f"Unknown optimization method: {method}")
         sys.exit(1)
 
-    opt_filter_response = bank.frequency_response(best, target_freqs)
     initial_params = np.array([p["initial"] for p in bank.optimizable])
     initial_filter_response = bank.frequency_response(initial_params, target_freqs)
+    opt_filter_response = bank.frequency_response(best, target_freqs)
 
     initial_total = initial_filter_response + input_mags
     opt_total = opt_filter_response + input_mags
 
-    initial_loss = float(np.sum(np.abs(target_mags - initial_filter_response)))
-    final_loss = float(np.sum(np.abs(target_mags - opt_filter_response)))
-    print(f"\nInitial loss: {initial_loss:.4f} -> Final loss: {final_loss:.4f}")
+    initial_loss = bank.loss(initial_params, target_freqs, objective_target, subtract_mean)
+    final_loss = bank.loss(best, target_freqs, objective_target, subtract_mean)
+    print(f"\nMode: {mode}" + (f" (flatten_target={flatten_target})" if mode == "flatten" else ""))
+    print(f"Initial loss: {initial_loss:.4f} -> Final loss: {final_loss:.4f}")
 
     save_results(output_path, bank, best, target_freqs, initial_total, opt_total)
 
     if plot_path:
-        save_plot(plot_path, target_freqs, target_mags + input_mags, target_freqs, initial_total, target_freqs, opt_total)
+        plot_target = display_target
+        if mode == "flatten" and subtract_mean:
+            # Show the mean-relative target baseline as the input mean for readability.
+            plot_target = np.full_like(target_freqs, float(np.mean(input_mags)))
+        plot_input_freqs = target_freqs if has_input else None
+        plot_input_mags = input_mags if has_input else None
+        save_plot(
+            plot_path,
+            target_freqs,
+            plot_target,
+            target_freqs,
+            initial_total,
+            target_freqs,
+            opt_total,
+            input_freqs=plot_input_freqs,
+            input_mags=plot_input_mags,
+        )
 
     print("\nOptimized parameters:")
     values = bank.decode_params(best)

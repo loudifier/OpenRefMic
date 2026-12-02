@@ -9,9 +9,14 @@ sample_rate: 48000
 topology: "series"
 
 # CSV files with frequency,magnitude_db columns (frequency on x-axis, dB on y-axis)
-target_csv: "target-correction-curve.csv"
+input_csv: "ORM_raw-response.csv"
 output_csv: "optimized_results.csv"
 output_plot: "optimization_result.png"
+
+# "target" matches target_csv (minus input_csv if present). "flatten" flattens input_csv.
+mode: "flatten"
+# "zero" targets 0 dB total; "mean" targets flat shape regardless of average offset.
+flatten_target: "zero"
 
 optimization:
   # Optimizer to use:
@@ -33,6 +38,9 @@ optimization:
   # scipy optimizer to use when method=scipy:
   #   "differential_evolution" (default), "Nelder-Mead", "L-BFGS-B", etc.
   scipy_method: "differential_evolution"
+
+  # Optional [min_hz, max_hz] optimization range.
+  frequency_range: [250, 20000]
 
 # Each filter entry has a type and its parameters.
 # Supported types: lowpass, highpass, bandpass, bandpass_skirt, notch,

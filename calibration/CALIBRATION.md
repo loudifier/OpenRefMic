@@ -30,7 +30,7 @@ Noise Floor (A-weighted)
 
 Calibration files are available in several formats:
 
-- [frequency-response.csv](frequency-response.csv) - Raw frequency response at 94dBSPL (1Pa), calibrated against a Listen SCM-2 reference microphone, 24 points per octave from 10Hz-20kHz with no smoothing. The ripples above ~13kHz are artefacts of the measurement setup, and it is not recommended to actually use this data to correct any measurements or recordings. This data is provided for reference only.
+- [frequency-response.csv](frequency-response.csv) - Raw frequency response at 94dBSPL (1Pa), calibrated against a Listen SCM-2 reference microphone, 24 points per octave from 10Hz-20kHz with no smoothing. The small ripples are artefacts of the measurement setup, and it is not recommended to actually use this data to correct any measurements or recordings. This data is provided for reference only.
 
 <br>
 
@@ -48,3 +48,8 @@ Calibration files are available in several formats:
   - Due to frequency warping effects, the exact filter values are slightly different at each sample rate. The values were derived using a Monte Carlo optimization process.
   - Recordings can be equalized using the command-line audio processing tool [SoX](http://sox.sourceforge.net/). For a recording at 48kHz the command would be:
     `sox <raw recording> <equalized recording> treble 5.94 6180 1.313q equalizer 7314 1.149q -6.12`
+
+
+## Filter optimization
+
+The calibration filters provided were derived using a Monte Carlo filter optimization routine, using the average response of several OpenRefMic v2 prototypes for the input. An example of those scripts are in the [filter optimization folder](./filter%20optimization/). ([AI disclosure](./filter%20optimization/ai.md))

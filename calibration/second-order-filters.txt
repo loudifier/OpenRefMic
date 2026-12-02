@@ -2,115 +2,115 @@
 
 96kHz Filter parameters
 High Shelf
-freq: 8291
-Q: 0.978
-gain: 5.54
+freq: 9045
+Q: 0.748
+gain: 7.048
 
 Peaking EQ
-freq: 4932
-Q: 1.029
-gain: -3.05
+freq: 5237
+Q: 1.032
+gain: -4.29
 
 96kHz Biquad filter coefficients
 High Shelf
 a0	1
-a1	-1.240981611
-a2	0.536671857
-b0	1.70667411
-b1	-2.480292285
-b2	1.069308421
+a1	-1.049933
+a2	0.390445
+b0	1.915744
+b1	-2.576432
+b2	1.001201
 
 Peaking EQ
 a0	1
-a1	-1.602317261
-a2	0.689581899	
-b0	0.954039842
-b1	-1.602317261
-b2	0.735542057
+a1	-1.558500
+a2	0.654775	
+b0	0.932608
+b1	-1.558500
+b2	0.722167
 
 
 48kHz Filter parameters
 High Shelf
-freq: 6180
-Q: 1.323
-gain: 5.94
+freq: 8819
+Q: 0.646
+gain: 6.82
 
 Peaking EQ
-freq: 7314
-Q: 1.149
-gain: -6.12
+freq: 5270
+Q: 0.962
+gain: -4.67
 
 48kHz Biquad filter coefficients
 High Shelf
 a0	1
-a1	-0.903894843
-a2	0.532359656
-b0	1.69313323
-b1	-2.09951966
-b2	1.034851243
+a1	-0.260842
+a2	0.140805
+b0	1.624362
+b1	-1.096552
+b2	0.352153
 
 Peaking EQ
 a0	1
-a1	-0.764417706
-a2	0.327926396
-b0	0.83006978
-b1	-0.764417706
-b2	0.497856615
+a1	-1.076577
+a2	0.395710
+b0	0.874346
+b1	-1.076577
+b2	0.521364
 
 
 44.1kHz Filter parameters
 High Shelf
-freq: 6135
-Q: 1.295
-gain: 5.89
+freq: 8631
+Q: 0.61
+gain: 6.78
 
 Peaking EQ
-freq: 5500
-Q: 1.2
-gain: 5.5
+freq: 5328
+Q: 0.94
+gain: -4.86
 
 44.1kHz Biquad filter coefficients
 High Shelf
 a0	1
-a1	-0.800182225
-a2	0.506962568
-b0	1.659071224
-b1	-1.919324185
-b2	0.967033304
+a1	-0.166956
+a2	0.101997
+b0	1.590126
+b1	-0.918130
+b2	0.263047
 
 Peaking EQ
 a0	1
-a1	-0.663683189
-a2	0.293674991
-b0	0.820807586
-b1	-0.663683189
-b2	0.472867406
+a1	-0.976461
+a2	0.346026
+b0	0.859802
+b1	-0.976461
+b2	0.486224
 
 
 16kHz Filter parameters
 High Shelf
-freq: 7521
-Q: 0.888
-gain: 13.72
+freq: 7997
+Q: 0.44
+gain: 5.75
 
 Peaking EQ
-freq: 4792
-Q: 0.631
-gain: -3.33
+freq: 5117
+Q: 0.58
+gain: -3.86
 
 16kHz Biquad filter coefficients
 High Shelf
 a0	1
-a1	1.851899488
-a2	0.86692061
-b0	1.094511024
-b1	1.822962161
-b2	0.801346913
+a1	1.998112
+a2	0.998113
+b0	1.000370
+b1	1.998112
+b2	0.997743
 
 Peaking EQ
 a0	1
-a1	0.319816173
-a2	0.045056489
-b0	0.847950826
-b1	0.319816173
-b2	0.197105663
+a1	0.430614
+a2	0.013693
+b0	0.822996
+b1	0.430614
+b2	0.190697
